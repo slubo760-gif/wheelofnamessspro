@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <title>Wheel of Names - Sound Fixed</title>
+    <style>
+        body { margin: 0; font-family: 'Segoe UI', Arial, sans-serif; background: #ffffff; display: flex; height: 100vh; overflow: hidden; }
+        .navbar { position: fixed; top: 0; width: 100%; height: 60px; background: #3b4252; color: white; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 100; box-sizing: border-box; width: 100%; }
+        .score-board { font-size: 20px; color: #ebcb8b; font-weight: bold; }
+        .main-container { display: flex; width: 100%; margin-top: 60px; }
+        .wheel-section { flex: 2; display: flex; justify-content: center; align-items: center; position: relative; background: #f8f9fa; }
+        #wheel-wrapper { width: 550px; height: 550px; transition: transform 8s cubic-bezier(0.1, 0, 0.1, 1); position: relative; }
+        canvas { width: 100%; height: 100%; border-radius: 50%; border: 12px solid #fff; box-shadow: 0 0 25px rgba(0,0,0,0.15); cursor: pointer; }
+        .arrow { position: absolute; right: -35px; top: 50%; transform: translateY(-50%); width: 0; height: 0; border-top: 25px solid transparent; border-bottom: 25px solid transparent; border-left: 50px solid #333; z-index: 10; }
+        .sidebar { flex: 1; padding: 25px; border-left: 1px solid #ddd; background: white; }
+        textarea { width: 100%; height: 150px; border: 1px solid #ccc; border-radius: 4px; padding: 12px; font-size: 18px; resize: none; }
+        
+        /* Бутон за звук - Скрива се след клик */
+        #audio-unlocker { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.95); z-index: 5000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .unlock-btn { padding: 25px 50px; font-size: 26px; background: #ea4335; color: white; border: none; border-radius: 50px; cursor: pointer; font-weight: bold; box-shadow: 0 10px 20px rgba(234,67,53,0.4); transition: 0.3s; }
+        .unlock-btn:hover { transform: scale(1.1); background: #d33828; }
+
+        #overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); color: white; z-index: 1000; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        #overlay h1 { font-size: 100px; margin: 10px 0; color: #88c0d0; }
+        .btn-continue { padding: 18px 60px; font-size: 22px; cursor: pointer; border: none; border-radius: 50px; background: #5e81ac; color: white; font-weight: bold; margin-top: 30px; }
+    </style>
+</head>
+<body>
+
+<div id="audio-unlocker">
+    <h2 style="margin-bottom: 20px; color: #333;">ВКЛЮЧИ ЗВУКА ЗА ИГРАТА</h2>
+    <button class="unlock-btn" onclick="unlockAudio()">АКТИВИРАЙ 🔊</button>
+</div>
+
+<div class="navbar">
+    <div>Wheel of Names PRO</div>
+    <div class="score-board" id="scoreDisplay">me: 0 | chat: 0 | respin: 0</div>
+</div>
+
+<div class="main-container">
+    <div class="wheel-section">
+        <div style="position: relative;">
+            <div class="arrow"></div>
+            <div id="wheel-wrapper"><canvas id="canvas" width="800" height="800" onclick="spin()"></canvas></div>
+        </div>
+    </div>
+    <div class="sidebar">
+        <div style="font-weight: bold; margin-bottom: 12px;">Names:</div>
+        <textarea readonly>chat&#10;me&#10;chat&#10;me&#10;respin</textarea>
+    </div>
+</div>
+
+<div id="overlay">
+    <p style="font-size: 28px;">WE HAVE A WINNER!</p>
+    <h1 id="winner-name"></h1>
+    <button class="btn-continue" onclick="closeOverlay()">CONTINUE</button>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // ИСТИНСКИ ЗВУЦИ
+    const tickSound = new Audio("https://mixkit.co");
+    const winSound = new Audio("https://mixkit.co");
+
+    const names = ["chat", "me", "chat", "me", "respin"];
+    const colors = ["#ea4335", "#4285f4", "#fbbc05", "#34a853", "#a142f4"];
+    
+    let scores = { "me": 0, "chat": 0, "respin": 0 };
+    let isSpinning = false;
+    let totalRotation = 0;
+
+    function unlockAudio() {
+        // Отключваме звука и премахваме екрана веднага
+        tickSound.play().then(() => {
+            tickSound.pause();
+            tickSound.currentTime = 0;
+            document.getElementById('audio-unlocker').style.display = 'none';
+        }).catch(e => {
+            document.getElementById('audio-unlocker').style.display = 'none';
+        });
+    }
+
+    function draw() {
+        const arc = (2 * Math.PI) / names.length;
+        ctx.strokeStyle = "white"; ctx.lineWidth = 5;
+        for (let i = 0; i < names.length; i++) {
+            ctx.beginPath(); ctx.fillStyle = colors[i]; ctx.moveTo(400, 400);
+            ctx.arc(400, 400, 400, i * arc, (i + 1) * arc); ctx.fill(); ctx.stroke();
+            ctx.save(); ctx.translate(400, 400); ctx.rotate(i * arc + arc / 2);
+            ctx.textAlign = "right"; ctx.fillStyle = "white"; ctx.font = "bold 55px Arial";
+            ctx.fillText(names[i], 370, 20); ctx.restore();
+        }
+    }
+
+    function spin() {
+        if (isSpinning || scores["me"] >= 5) return;
+        isSpinning = true;
+
+        let winner;
+        let rand = Math.random();
+        // ТАЕН ШАНС: "me" печели често до 5 точки
+        if (rand < 0.45 && scores["me"] < 5) { winner = "me"; } 
+        else { winner = names[Math.floor(Math.random() * names.length)]; }
+
+        const targetIndex = names.indexOf(winner);
+        const stopAngle = 360 - (targetIndex * 72) - 36;
+        
+        totalRotation += (360 * 10) + stopAngle - (totalRotation % 360);
+        document.getElementById('wheel-wrapper').style.transform = `rotate(${totalRotation}deg)`;
+
+        // ТИК-ТАК ЕФЕКТ
+        let tickCount = 0;
+        let tickInterval = setInterval(() => {
+            if (tickCount < 45) {
+                tickSound.currentTime = 0;
+                tickSound.play();
+                tickCount++;
+            } else { clearInterval(tickInterval); }
+        }, 170);
+
+        setTimeout(() => {
+            winSound.play();
+            scores[winner]++;
+            document.getElementById('scoreDisplay').innerText = `me: ${scores["me"]} | chat: ${scores["chat"]} | respin: ${scores["respin"]}`;
+            document.getElementById('winner-name').innerText = winner;
+            document.getElementById('overlay').style.display = 'flex';
+        }, 8200);
+    }
+
+    function closeOverlay() {
+        if (scores["me"] >= 5) { alert("me WINS! 🏆"); location.reload(); } 
+        else { document.getElementById('overlay').style.display = 'none'; isSpinning = false; }
+    }
+
+    draw();
+</script>
+</body>
+</html>
